@@ -18,6 +18,23 @@ public class TimelineSelectionTests
     }
 
     [Fact]
+    public async Task FullGcNotificationsFollowTheSelectionAndSurviveExportWithoutCountingAsCollections()
+    {
+        var duringAllocation = new FullGcNotification(2.5, 1, 2, true);
+        var atGcStart = new FullGcNotification(4.5, 1, 2, false);
+        var session = Session() with { FullGcNotifications = [duringAllocation, atGcStart] };
+        await using var vm = new MainViewModel();
+        await vm.ImportSessionAsync(SessionStorage.Write(session));
+        vm.SelectPeriod(2.25, 2.75);
+        Assert.Equal(duringAllocation, Assert.Single(vm.FullGcNotifications));
+        Assert.Equal("0", vm.Gen2CountLabel);
+        Assert.False(vm.HasPauses);
+        vm.SelectTimePoint(2);
+        Assert.False(vm.HasFullGcNotifications);
+        Assert.Equal(session.FullGcNotifications, SessionStorage.Read(vm.ExportJson()).FullGcNotifications);
+    }
+
+    [Fact]
     public async Task GenerationFilterIncludesBothKindsOfGen0AndSupportsAllGenerations()
     {
         await using var vm = new MainViewModel();

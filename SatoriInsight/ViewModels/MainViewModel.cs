@@ -15,6 +15,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private GcEvent[] _pauseEvents = [];
     private GcEvent[] _filteredEvents = [];
     private readonly BulkObservableCollection<GcEvent> _eventRows = [];
+    private readonly BulkObservableCollection<FullGcNotification> _notificationRows = [];
     private GcEvent? _selectedEvent;
     private PauseInterval? _selectedPauseBin;
     private int _navigationIndex;
@@ -147,10 +148,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         }
     }
 
-    public bool HasSessionData => _frame.History.Count > 0 || _frame.Events.Count > 0 || _frame.ProcessHistory?.Count > 0 || _frame.GcModes?.Count > 0 || Snapshots.Count > 0;
+    public bool HasSessionData => _frame.History.Count > 0 || _frame.Events.Count > 0 || _frame.ProcessHistory?.Count > 0 || _frame.GcModes?.Count > 0
+        || _frame.FullGcNotifications?.Count > 0 || Snapshots.Count > 0;
 
     public bool HasCollectedData => HasSessionData || _latestLiveFrame is { } latest &&
-        (latest.History.Count > 0 || latest.Events.Count > 0 || latest.ProcessHistory?.Count > 0 || latest.GcModes?.Count > 0);
+        (latest.History.Count > 0 || latest.Events.Count > 0 || latest.ProcessHistory?.Count > 0 || latest.GcModes?.Count > 0 || latest.FullGcNotifications?.Count > 0);
 
     public bool CanPause => !IsReplay && ActiveProcess is not null && (IsConnected || HasCollectedData);
 
@@ -159,6 +161,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     public IReadOnlyList<GcEvent> PauseEvents => _pauseEvents;
 
     public IReadOnlyList<GcEvent> EventLog => _eventRows;
+
+    public IReadOnlyList<FullGcNotification> FullGcNotifications => _notificationRows;
+
+    public bool HasFullGcNotifications => _notificationRows.Count > 0;
 
     private void RefreshEventLog()
     {
@@ -351,7 +357,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             _replay?.Metrics ?? frame.History.ToArray(), _replay?.Collections ?? frame.Events.ToArray(), _replay?.HeapMetrics ?? frame.Metrics,
             _replay?.Health ?? frame.Health, _replay?.PauseCounters ?? frame.PauseCounters?.ToArray() ?? [], _replay?.Regions ?? frame.Regions.ToArray(),
             Snapshots.ToArray(), _replay?.Topology ?? frame.Topology, _replay?.GcCounts ?? frame.GcCounts,
-            _replay?.ProcessMetrics ?? frame.ProcessHistory?.ToArray() ?? [], _replay?.GcModes ?? frame.GcModes?.ToArray() ?? []);
+            _replay?.ProcessMetrics ?? frame.ProcessHistory?.ToArray() ?? [], _replay?.GcModes ?? frame.GcModes?.ToArray() ?? [],
+            _replay?.FullGcNotifications ?? frame.FullGcNotifications?.ToArray());
     }
 
     public string ExportJson() => SessionStorage.Write(SessionForExport());
@@ -382,6 +389,11 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
         _visibleEvents = _timelineAnchor is not null ? window.ToArray() : window.OrderByDescending(e => e.EndSeconds).ToArray();
         _pauseEvents = _visibleEvents.Where(e => !e.IsThreadLocal).ToArray();
+        if (_notificationRows.ReplaceAll(_frame.FullGcNotifications?.Where(n => n.Seconds >= WindowStartSeconds && n.Seconds <= SessionSeconds)
+            .OrderByDescending(n => n.Seconds).ToArray() ?? []))
+        {
+            Notify(nameof(HasFullGcNotifications));
+        }
 
         if (HasTimelineSelection)
         {

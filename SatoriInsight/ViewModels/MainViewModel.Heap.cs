@@ -425,6 +425,7 @@ public sealed partial class MainViewModel
     {
         session.Metrics.FirstOrDefault()?.Seconds,
         session.Collections.MinBy(gc => gc.EndSeconds)?.EndSeconds,
+        session.FullGcNotifications?.MinBy(n => n.Seconds)?.Seconds,
         session.ProcessMetrics.FirstOrDefault()?.Seconds,
         session.GcModes.FirstOrDefault()?.Seconds,
         session.Topology?.StartSeconds

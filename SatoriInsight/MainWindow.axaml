@@ -388,6 +388,19 @@
                                 </local:SortableTableView>
                             </StackPanel>
                         </Border>
+                        <Border Classes="panel" IsVisible="{Binding HasFullGcNotifications}">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Full GC approach notifications" FontWeight="SemiBold" FontSize="16" />
+                                <local:SortableTableView Source="{Binding FullGcNotifications}" MaxHeight="220">
+                                    <TableView.Columns>
+                                        <local:SortColumn x:DataType="models:FullGcNotification" Header="Time (s)" Binding="{Binding Seconds, StringFormat={}{0:F3}}" SortBinding="{Binding Seconds}" Width="*" />
+                                        <local:SortColumn x:DataType="models:FullGcNotification" Header="Generation" Binding="{Binding Generation}" Width="*" />
+                                        <local:SortColumn x:DataType="models:FullGcNotification" Header="Due to allocation" Binding="{Binding DueToAllocation}" Width="*" />
+                                        <local:SortColumn x:DataType="models:FullGcNotification" Header="CLR instance" Binding="{Binding ClrInstanceId}" Width="*" />
+                                    </TableView.Columns>
+                                </local:SortableTableView>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

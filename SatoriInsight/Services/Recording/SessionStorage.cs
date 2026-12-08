@@ -52,6 +52,11 @@ public static class SessionStorage
 
         ValidateProcessMetrics(session.ProcessMetrics, session.SessionSeconds);
 
+        if (session.FullGcNotifications?.Any(n => n is null || !Time(n.Seconds) || n.Generation < 0 || n.ClrInstanceId is < 0 or > ushort.MaxValue) == true)
+        {
+            throw new InvalidDataException("Invalid full GC notification.");
+        }
+
         var previousModeTime = 0d;
 
         foreach (var sample in session.GcModes)

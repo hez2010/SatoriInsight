@@ -86,8 +86,16 @@ public sealed class EventPipeCollector : ILiveTelemetrySession
         };
         var counterProvider = new EventPipeProvider("System.Runtime", EventLevel.Informational, 0, counterOptions);
 
+        List<EventPipeProvider> providers = [runtimeProvider, counterProvider];
+        if (includeThreadLocal)
+        {
+            // The private provider has its own event IDs. Subscribe only when ID filtering is available.
+            providers.Add(new EventPipeProvider(ClrPrivateTraceEventParser.ProviderName, EventLevel.Informational,
+                (long)ClrPrivateTraceEventParser.Keywords.GC, null, new EventPipeProviderEventFilter(true, [25])));
+        }
+
         return new EventPipeSessionConfiguration(
-            [runtimeProvider, counterProvider], circularBufferSizeMB: BufferSizeMiB,
+            providers, circularBufferSizeMB: BufferSizeMiB,
             requestRundown: false, requestStackwalk: !suppressStackwalk);
     }
 
@@ -432,6 +440,13 @@ public sealed class EventPipeCollector : ILiveTelemetrySession
                 CheckEventLoss(data);
                 generationRanges.Add(data.ThreadID, data.ClrInstanceID,
                     new(data.Generation, data.RangeStart, data.RangeUsedLength, data.RangeReservedLength));
+            };
+            new ClrPrivateTraceEventParser(source).GCFullNotify += data =>
+            {
+                if (data.ProcessID == Target.ProcessId)
+                {
+                    _buffer.FullGcApproach(new(data.TimeStampRelativeMSec / 1000, data.ClrInstanceID, data.GenNumber, data.IsAlloc != 0));
+                }
             };
             source.Clr.GCStop += data =>
             {

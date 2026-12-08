@@ -134,7 +134,7 @@ public sealed partial class MainViewModel
             {
                 LastCounterSeconds = last?.Seconds
             }
-            : null, source.PauseCounters, source.Topology, ProcessHistory: source.ProcessHistory, GcModes: source.GcModes);
+            : null, source.PauseCounters, source.Topology, ProcessHistory: source.ProcessHistory, GcModes: source.GcModes, FullGcNotifications: source.FullGcNotifications);
 
         if (SelectedEvent is { } selected && (selected.EndSeconds > _selectedTime || selected.EndSeconds < WindowStartSeconds))
         {
@@ -182,6 +182,6 @@ public sealed partial class MainViewModel
         return new(
             session.SessionSeconds, session.Regions, session.Collections, session.Metrics,
             session.HeapMetrics?.AllocationBytesPerSecond / 1048576 ?? session.Metrics.LastOrDefault()?.AllocationMiB, session.HeapMetrics, session.Health,
-            session.PauseCounters, session.Topology, session.GcCounts, session.ProcessMetrics, session.GcModes);
+            session.PauseCounters, session.Topology, session.GcCounts, session.ProcessMetrics, session.GcModes, session.FullGcNotifications);
     }
 }

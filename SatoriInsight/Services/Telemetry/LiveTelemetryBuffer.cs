@@ -7,6 +7,7 @@ public sealed partial class LiveTelemetryBuffer
 {
     private readonly object _gate = new();
     private readonly GcEventStore _events = new();
+    private readonly List<FullGcNotification> _fullGcNotifications = [];
     private long _gen0Count;
     private long _gen1Count;
     private long _gen2Count;
@@ -71,6 +72,15 @@ public sealed partial class LiveTelemetryBuffer
             }
 
             _events.Add(WithSampledLatencyMode(gc));
+        }
+    }
+
+    public void FullGcApproach(FullGcNotification notification)
+    {
+        lock (_gate)
+        {
+            Observe(notification.Seconds);
+            _fullGcNotifications.Add(notification);
         }
     }
 
@@ -265,7 +275,7 @@ public sealed partial class LiveTelemetryBuffer
             return new(
                 _latestSeconds, _regions.Values.OrderBy(r => r.StartAddress).ToArray(), _events.Snapshot(), _history.ToArray(),
                 _metrics.AllocationBytesPerSecond / 1_048_576, _metrics, _health, _pauseCounters.ToArray(),
-                new(0, [], _topologyChanges.ToArray(), _regionSamples.ToArray()), Counts, _processHistory.ToArray(), _gcModes.ToArray());
+                new(0, [], _topologyChanges.ToArray(), _regionSamples.ToArray()), Counts, _processHistory.ToArray(), _gcModes.ToArray(), _fullGcNotifications.ToArray());
         }
     }
 

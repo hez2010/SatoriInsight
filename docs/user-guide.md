@@ -20,6 +20,8 @@ Select a collection to inspect its timing, latency mode, and before/after memory
 
 The histogram and pause statistics describe process-wide GC pauses. Thread-local collections count toward Gen0 activity but are excluded from pause statistics. Collection duration and suspension latency are separate measurements.
 
+When an application registers for full GC notifications and the runtime signals an approaching collection, **Full GC approach notifications** shows the time, generation, CLR instance, and whether allocation triggered the signal. These notifications follow the selected time range in both live sessions and recordings.
+
 ## Select a time point or period
 
 Click **Heap & collection timeline** to inspect a time point, or drag across it to select a period. Counts, statistics, the collection log, and the region map follow the selection.
