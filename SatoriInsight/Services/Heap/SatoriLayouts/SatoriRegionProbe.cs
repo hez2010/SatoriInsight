@@ -22,14 +22,14 @@ internal sealed class SatoriRegionProbe(
     }
 
     // The selected layout has validated generation and occupancy on both reads.
-    internal long? ReadTaggedOccupancy(int tagOffset, int occupancyOffset)
+    internal long? ReadTaggedOccupancy(int tagOffset, int tagSize, int occupancyOffset)
     {
-        if (!Same(tagOffset, 1))
+        if (!Same(tagOffset, tagSize))
         {
             return null;
         }
 
-        return header[tagOffset] != 0 && I32(16) >= 0 ? (long)U64(occupancyOffset) : 0;
+        return header.AsSpan(tagOffset, tagSize).ContainsAnyExcept((byte)0) && I32(16) >= 0 ? (long)U64(occupancyOffset) : 0;
     }
 
     internal RegionHeaderInfo? Read(

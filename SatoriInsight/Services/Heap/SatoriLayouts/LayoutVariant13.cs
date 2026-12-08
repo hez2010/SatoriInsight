@@ -4,11 +4,13 @@ using SatoriInsight.Models;
 namespace SatoriInsight.Services.Heap;
 
 // PR #156 (.NET 10: #157): twelve relocation-target queues and separate allocation and marking pin flags.
-internal sealed class LayoutVariant13 : LayoutVariant12
+internal class LayoutVariant13 : LayoutVariant12
 {
     public override int PullRequest => 156;
 
     internal const int PinnedByMarkOffset = 264;
+
+    protected virtual int CandidateIndexSize => sizeof(byte);
 
     public override bool TryMatch(SatoriHeapProbe heap, out GCLatencyMode latencyMode)
     {
@@ -36,7 +38,7 @@ internal sealed class LayoutVariant13 : LayoutVariant12
         long bytes = 0;
         foreach (var region in regions)
         {
-            if (region.ReadTaggedOccupancy(tagOffset: 20, occupancyOffset: 168) is not { } occupancy)
+            if (region.ReadTaggedOccupancy(tagOffset: 20, tagSize: CandidateIndexSize, occupancyOffset: 168) is not { } occupancy)
             {
                 return null;
             }

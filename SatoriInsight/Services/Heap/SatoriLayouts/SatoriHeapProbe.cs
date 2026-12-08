@@ -10,28 +10,27 @@ internal sealed class SatoriHeapProbe(ulong heap, Architecture architecture, Sat
 {
     internal delegate bool ReadMemory(ulong address, Span<byte> destination);
 
-    private readonly Dictionary<int, Recycler?> recyclers = [];
+    private readonly Dictionary<(int Offset, int Size), Recycler?> recyclers = [];
 
     internal Architecture Architecture => architecture;
 
-    internal bool TryReadRecycler(int offset, out Recycler recycler)
+    internal bool TryReadRecycler(int offset, out Recycler recycler, int headerSize = 1024)
     {
-        if (!recyclers.TryGetValue(offset, out var result))
+        var key = (offset, headerSize);
+        if (!recyclers.TryGetValue(key, out var result))
         {
-            result = ReadRecycler(offset);
-            recyclers[offset] = result;
+            result = ReadRecycler(offset, headerSize);
+            recyclers[key] = result;
         }
 
         recycler = result!;
         return result is not null;
     }
 
-    private Recycler? ReadRecycler(int offset)
+    private Recycler? ReadRecycler(int offset, int size)
     {
-        const int size = 1024;
-
         if (architecture is not (Architecture.X64 or Architecture.Arm64) || !Pointer(heap)
-            || heap > ulong.MaxValue - (ulong)offset - size)
+            || heap > ulong.MaxValue - (ulong)offset - (ulong)size)
         {
             return null;
         }
@@ -57,9 +56,24 @@ internal sealed class SatoriHeapProbe(ulong heap, Architecture architecture, Sat
 
         internal bool HasShardedRegionQueues(int relocatedToHigherGenOffset = 184) => HasRegionQueues(sharded: true, relocatedToHigherGenOffset);
 
-        internal bool HasPerformanceCounterClock(int ticksPerMillisecondOffset) => HasClocks(ticksPerMillisecondOffset, 2);
+        internal bool HasEmbeddedRegionQueue(int firstQueueOffset, int relocatedToHigherGenOffset)
+        {
+            return Same(relocatedToHigherGenOffset, 4) && BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(relocatedToHigherGenOffset)) == 12
+                && HasQueueRoots(firstQueueOffset, sharded: true);
+        }
 
-        internal bool HasIndependentTimeStampClock(int osTicksPerMillisecondOffset) => HasClocks(osTicksPerMillisecondOffset, 3);
+        internal bool HasPerformanceCounterClock(int ticksPerMillisecondOffset) => HasClocks(ticksPerMillisecondOffset, 2) && HasGatePointer(ticksPerMillisecondOffset + 16);
+
+        internal bool HasIndependentTimeStampClock(int osTicksPerMillisecondOffset) => HasClocks(osTicksPerMillisecondOffset, 3) && HasGatePointer(osTicksPerMillisecondOffset + 24);
+
+        internal bool HasClocksWithEmbeddedGate(int offset)
+        {
+            // The gate may open or close between reads. Both states are valid.
+            return HasClocks(offset, 3) && BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(offset + 24)) <= 1
+                && BinaryPrimitives.ReadUInt32LittleEndian(repeated.AsSpan(offset + 24)) <= 1;
+        }
+
+        private bool HasGatePointer(int offset) => Pointer(U64(header, offset)) && Same(offset, 8);
 
         internal bool TryReadLatencyMode(int offset, out GCLatencyMode mode)
         {
@@ -82,22 +96,23 @@ internal sealed class SatoriHeapProbe(ulong heap, Architecture architecture, Sat
             var micros = U64(header, offset + 8);
             return millis is >= 1000 and <= 1_000_000_000 && millis / 1000 == micros
                 && (count == 2 || U64(header, offset + 16) is > 0 and <= 1_000_000_000)
-                && Pointer(U64(header, offset + count * 8)) // m_workerGate follows the clocks
-                && Same(offset, count * 8 + 8);
+                && Same(offset, count * 8);
         }
 
         private bool HasRegionQueues(bool sharded, int relocatedToHigherGenOffset)
         {
             // These roots are initialized once. Reusable queues, which can swap
             // during a collection, deliberately are not used as anchors.
-            return Same(32, 40) && Same(relocatedToHigherGenOffset, 8)
-                && QueueIs(U64(header, 32), 2, sharded)
-                && QueueIs(U64(header, 40), 3, sharded)
-                && QueueIs(U64(header, 48), 16, sharded)
-                && QueueIs(U64(header, 56), 4, sharded)
-                && QueueIs(U64(header, 64), 5, sharded)
+            return Same(relocatedToHigherGenOffset, 8) && HasQueueRoots(32, sharded)
                 && QueueIs(U64(header, relocatedToHigherGenOffset), 12, false);
         }
+
+        private bool HasQueueRoots(int offset, bool sharded) =>
+            Same(offset, 40) && QueueIs(U64(header, offset), 2, sharded)
+                && QueueIs(U64(header, offset + 8), 3, sharded)
+                && QueueIs(U64(header, offset + 16), 16, sharded)
+                && QueueIs(U64(header, offset + 24), 4, sharded)
+                && QueueIs(U64(header, offset + 32), 5, sharded);
 
         private bool QueueIs(ulong address, int kind, bool sharded)
         {
