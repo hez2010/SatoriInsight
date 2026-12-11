@@ -10,21 +10,22 @@ internal sealed class SatoriHeapProbe(ulong heap, Architecture architecture, Sat
 {
     internal delegate bool ReadMemory(ulong address, Span<byte> destination);
 
-    private readonly Dictionary<(int Offset, int Size), Recycler?> recyclers = [];
+    private readonly Dictionary<int, (int Size, Recycler? Result)> recyclers = [];
 
     internal Architecture Architecture => architecture;
 
     internal bool TryReadRecycler(int offset, out Recycler recycler, int headerSize = 1024)
     {
-        var key = (offset, headerSize);
-        if (!recyclers.TryGetValue(key, out var result))
+        // A longer snapshot also covers shorter layouts. A shorter read can still succeed in a partial dump.
+        if (!recyclers.TryGetValue(offset, out var sample)
+            || (sample.Result is null ? sample.Size != headerSize : sample.Size < headerSize))
         {
-            result = ReadRecycler(offset, headerSize);
-            recyclers[key] = result;
+            sample = (headerSize, ReadRecycler(offset, headerSize));
+            recyclers[offset] = sample;
         }
 
-        recycler = result!;
-        return result is not null;
+        recycler = sample.Result!;
+        return sample.Result is not null;
     }
 
     private Recycler? ReadRecycler(int offset, int size)
@@ -74,6 +75,12 @@ internal sealed class SatoriHeapProbe(ulong heap, Architecture architecture, Sat
         }
 
         private bool HasGatePointer(int offset) => Pointer(U64(header, offset)) && Same(offset, 8);
+
+        internal bool TryReadInt32(int offset, out int value)
+        {
+            value = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(offset));
+            return Same(offset, sizeof(int));
+        }
 
         internal bool TryReadLatencyMode(int offset, out GCLatencyMode mode)
         {

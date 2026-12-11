@@ -13,12 +13,18 @@ internal class LayoutVariant15 : LayoutVariant13
 
     public override bool TryMatch(SatoriHeapProbe heap, out GCLatencyMode latencyMode)
     {
-        var arch = heap.Architecture;
-        var (mode, clock) = RecyclerOffsets(arch);
+        var (mode, clock) = RecyclerOffsets(heap.Architecture);
         latencyMode = default;
-        return heap.TryReadRecycler(9216, out var recycler, headerSize: 1616)
-            && recycler.HasClocksWithEmbeddedGate(clock)
-            && recycler.HasEmbeddedRegionQueue(firstQueueOffset: 96, relocatedToHigherGenOffset: arch == Architecture.Arm64 ? 384 : 320)
+        return TryReadEmbeddedRecycler(heap, 9216, clock, out var recycler)
             && recycler.TryReadLatencyMode(mode, out latencyMode);
+    }
+
+    protected static bool TryReadEmbeddedRecycler(SatoriHeapProbe heap, int recyclerOffset, int clockOffset, out SatoriHeapProbe.Recycler recycler)
+    {
+        // The three clock frequencies are followed by the worker gate's 32-bit state.
+        var headerSize = clockOffset + 3 * sizeof(long) + sizeof(uint);
+        return heap.TryReadRecycler(recyclerOffset, out recycler, headerSize)
+            && recycler.HasClocksWithEmbeddedGate(clockOffset)
+            && recycler.HasEmbeddedRegionQueue(firstQueueOffset: 96, relocatedToHigherGenOffset: heap.Architecture == Architecture.Arm64 ? 384 : 320);
     }
 }
