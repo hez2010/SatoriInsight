@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <Sdk Name="PublishWithSatoriGC" Version="11.0.2-satori.48063458648.1" />
+  <Sdk Name="PublishWithSatoriGC" Version="11.0.2-satori.48733477142.1" />
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -18,9 +18,9 @@
     <ApplicationIcon>Assets/SatoriInsight.ico</ApplicationIcon>
     <Title>Satori Insight</Title>
     <Product>Satori Insight</Product>
-    <Version>1.2.1</Version>
-    <AssemblyVersion>1.2.1.0</AssemblyVersion>
-    <FileVersion>1.2.1.0</FileVersion>
+    <Version>1.2.2</Version>
+    <AssemblyVersion>1.2.2.0</AssemblyVersion>
+    <FileVersion>1.2.2.0</FileVersion>
     <UseAvaloniaPro Condition="'$(UseAvaloniaPro)' == '' and '$(AvaloniaUILicenseKey)' != ''">true</UseAvaloniaPro>
     <UseAvaloniaPro Condition="'$(UseAvaloniaPro)' == ''">false</UseAvaloniaPro>
     <DefineConstants Condition="'$(UseAvaloniaPro)' == 'true'">$(DefineConstants);AVALONIA_PRO</DefineConstants>
