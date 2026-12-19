@@ -8,8 +8,6 @@ internal class LayoutVariant13 : LayoutVariant12
 {
     public override int PullRequest => 156;
 
-    internal const int PinnedByMarkOffset = 264;
-
     protected virtual int CandidateIndexSize => sizeof(byte);
 
     public override bool TryMatch(SatoriHeapProbe heap, out GCLatencyMode latencyMode)
@@ -21,16 +19,18 @@ internal class LayoutVariant13 : LayoutVariant12
             && recycler.TryReadLatencyMode(offset: 404, out latencyMode);
     }
 
-    public override RegionHeaderInfo? Read(SatoriRegionProbe region)
+    public override RegionHeaderInfo? Read(SatoriRegionProbe region) =>
+        WithMarkPins(region, base.Read(region), pinnedByMarkOffset: 264);
+
+    protected static RegionHeaderInfo? WithMarkPins(SatoriRegionProbe region, RegionHeaderInfo? metadata, int pinnedByMarkOffset)
     {
         // m_wasPinnedByMark is historical. Only the allocation flag and current mark describe present pins.
-        if (!region.TryReadFlag(PinnedByMarkOffset, out var pinnedByMark))
+        if (metadata is null || !region.TryReadFlag(pinnedByMarkOffset, out var pinnedByMark))
         {
             return null;
         }
 
-        var metadata = base.Read(region);
-        return pinnedByMark && metadata is { HasPinnedObjects: false } ? metadata with { HasPinnedObjects = true } : metadata;
+        return pinnedByMark && !metadata.HasPinnedObjects ? metadata with { HasPinnedObjects = true } : metadata;
     }
 
     public override long? ReadCandidateOccupancy(IEnumerable<SatoriRegionProbe> regions)

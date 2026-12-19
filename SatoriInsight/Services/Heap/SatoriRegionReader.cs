@@ -18,7 +18,7 @@ public sealed class SatoriRegionReader
     public const ulong RegionSize = 1UL << 21;
     public const ulong FirstObjectOffset = 36888;
     private const int CommonHeaderSize = 256;
-    private const int HeaderSize = LayoutVariant13.PinnedByMarkOffset + 1;
+    private const int HeaderSize = LayoutVariant20.PinnedByMarkOffset + 1;
     private const int HeaderReadAttempts = 3;
     private const int MaxRegions = 65536;
     private const long ByteBudget = 16 * 1024 * 1024;

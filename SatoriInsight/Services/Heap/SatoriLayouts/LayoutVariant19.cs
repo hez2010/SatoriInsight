@@ -4,14 +4,17 @@ using System.Runtime.InteropServices;
 namespace SatoriInsight.Services.Heap;
 
 // PR #167 stores the configured latency mode independently of the no-GC region state.
-internal sealed class LayoutVariant19 : LayoutVariant16
+internal class LayoutVariant19 : LayoutVariant16
 {
     public override int PullRequest => 167;
 
+    protected override (int Mode, int Clock) RecyclerOffsets(Architecture arch) =>
+        arch == Architecture.Arm64 ? (1224, 1704) : (968, 1448);
+
     public override bool TryMatch(SatoriHeapProbe heap, out GCLatencyMode latencyMode)
     {
-        var (clockOffset, modeOffset, stateOffset) = heap.Architecture == Architecture.Arm64
-            ? (1704, 1224, 916) : (1448, 968, 660);
+        var (modeOffset, clockOffset) = RecyclerOffsets(heap.Architecture);
+        var stateOffset = heap.Architecture == Architecture.Arm64 ? 916 : 660;
         latencyMode = default;
         if (!TryReadEmbeddedRecycler(heap, 9344, clockOffset, out var recycler)
             || !recycler.TryReadInt32(modeOffset, out var mode) || mode is < 0 or > 3
