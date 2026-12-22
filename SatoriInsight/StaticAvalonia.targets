@@ -1,0 +1,48 @@
+<Project>
+  <PropertyGroup>
+    <GraphicsDir>$(MSBuildProjectDirectory)/../artifacts/native/$(RuntimeIdentifier)</GraphicsDir>
+    <LinkStandardCPlusPlusLibrary>true</LinkStandardCPlusPlusLibrary>
+    <NativeIntermediateOutputPath>obj/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/static-native/</NativeIntermediateOutputPath>
+    <NativeOutputPath>bin/$(Configuration)/$(TargetFramework)/$(RuntimeIdentifier)/static-native/</NativeOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <DirectPInvoke Include="libSkiaSharp;libHarfBuzzSharp" />
+    <Content Include="$(GraphicsDir)/*.txt" Link="licenses/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)skiasharp.nativeassets.linux/3.119.4/THIRD-PARTY-NOTICES.txt"
+             Link="licenses/SkiaSharp-THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('linux-'))">
+    <NativeLibrary Include="$(GraphicsDir)/libAvaloniaGraphics.a" />
+    <NativeSystemLibrary Include="fontconfig;freetype;expat;png;:libjpeg.a;:libwebpdemux.a;:libwebpmux.a;:libwebp.a;:libsharpyuv.a" />
+    <LinkerArg Include="-Wl,--gc-sections,-Map=$(NativeIntermediateOutputPath)graphics.map" />
+  </ItemGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx-'))">
+    <DirectPInvoke Include="libAvaloniaNative" />
+    <NativeLibrary Include="$(GraphicsDir)/*.a" />
+    <NativeFramework Include="AppKit;Carbon;CoreGraphics;CoreText;CoreFoundation;ImageIO;IOSurface;Metal;OpenGL;QuartzCore;UniformTypeIdentifiers" />
+    <LinkerArg Include="-Wl,-dead_strip,-ObjC,-map,$(NativeIntermediateOutputPath)graphics.map" />
+  </ItemGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win-'))">
+    <DirectPInvoke Include="av_libGLESv2.dll" />
+    <NativeLibrary Include="$(GraphicsDir)/*.lib" />
+    <LinkerArg Include="dwrite.lib;gdi32.lib;user32.lib;ole32.lib;oleaut32.lib;fontsub.lib;opengl32.lib;windowscodecs.lib;usp10.lib" />
+    <LinkerArg Include="/OPT:REF;/OPT:ICF;/MAP:$(NativeIntermediateOutputPath)graphics.map" />
+  </ItemGroup>
+
+  <Target Name="CheckStaticAvalonia" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PublishAot)' != 'true' or !Exists('$(GraphicsDir)')"
+           Text="StaticAvalonia requires PublishAot=true and archives built with .github/scripts/build-native.py $(RuntimeIdentifier)." />
+    <ReadLinesFromFile File="$(GraphicsDir)/angle.rsp" Condition="$(RuntimeIdentifier.StartsWith('win-'))">
+      <Output TaskParameter="Lines" ItemName="LinkerArg" />
+    </ReadLinesFromFile>
+  </Target>
+
+  <Target Name="ExcludeLinkedGraphics" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="'%(Filename)' == 'libSkiaSharp' or '%(Filename)' == 'libHarfBuzzSharp' or
+                   '%(Filename)' == 'libAvaloniaNative' or '%(Filename)' == 'av_libGLESv2'" />
+    </ItemGroup>
+  </Target>
+</Project>

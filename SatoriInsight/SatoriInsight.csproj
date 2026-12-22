@@ -52,4 +52,5 @@
     <AvaloniaXaml Remove="Styles/AvaloniaProStyles.axaml" />
     <AvaloniaXaml Update="Styles/Fallback/AvaloniaProStyles.axaml" Link="Styles/AvaloniaProStyles.axaml" />
   </ItemGroup>
+  <Import Project="StaticAvalonia.targets" Condition="'$(StaticAvalonia)' == 'true'" />
 </Project>

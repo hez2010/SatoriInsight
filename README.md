@@ -65,6 +65,21 @@ For NativeAOT, also install the Visual Studio C++ desktop build tools and Window
 dotnet publish SatoriInsight/SatoriInsight.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/publish-aot
 ```
 
+### Static Avalonia graphics
+
+Release builds link SkiaSharp and HarfBuzzSharp into the NativeAOT executable, plus ANGLE (D3D11) on Windows or Avalonia.Native on macOS. The linker removes unused sections. This is not a fully static OS binary: system libraries such as Fontconfig and FreeType on Linux are still required. Normal development builds keep the NuGet shared libraries.
+
+Use Python 3, Git, Ninja and the platform toolchain from `.github/workflows/dotnet.yml`. Windows uses an x64 build host for both architectures; build musl targets inside the Alpine SDK container. For example, on Ubuntu 24.04 x64:
+
+```sh
+sudo apt-get install clang build-essential zlib1g-dev generate-ninja ninja-build libfontconfig-dev libfreetype-dev libexpat1-dev libpng-dev libjpeg-dev libwebp-dev
+python3 .github/scripts/build-native.py linux-x64
+dotnet publish SatoriInsight/SatoriInsight.csproj -c Release -r linux-x64 --self-contained true -p:PublishAot=true -p:StaticAvalonia=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/publish/linux-x64
+python3 .github/scripts/check-native.py linux-x64
+```
+
+Use a fresh publish directory. The check verifies linked entry points and absence of graphics sidecars, then reports the executable size, excluding symbols and documentation. PR builds use the unlicensed controls; tag builds use Avalonia Pro and may differ in size. Update the pinned native revisions in `build-native.py` when upgrading the corresponding managed packages.
+
 ## Start profiling
 
 Choose **Attach process** or **Launch process**. Use **Memory activity** for live measurements and **Heap inspector** for captures.

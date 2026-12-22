@@ -38,10 +38,10 @@ jobs:
 
   build:
     name: ${{ matrix.rid }}
-    # Build release artifacts only for tag runs.
-    if: startsWith(github.ref, 'refs/tags/')
+    # PRs exercise the same link without access to the release license.
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name != 'push'
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -51,8 +51,9 @@ jobs:
             architecture: x64
             alpine: false
           - rid: win-arm64
-            runner: windows-11-arm
-            architecture: arm64
+            # Chromium's Windows toolchain cross-compiles ARM64 from x64.
+            runner: windows-2025
+            architecture: x64
             alpine: false
           - rid: osx-x64
             runner: macos-15-intel
@@ -94,6 +95,7 @@ jobs:
           persist-credentials: false
 
       - name: Check license configuration
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           AvaloniaUILicenseKey: ${{ secrets.AVALONIA_UI_LICENSE_KEY }}
         run: |
@@ -114,15 +116,38 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang build-essential zlib1g-dev
+          sudo apt-get install --yes clang build-essential zlib1g-dev generate-ninja ninja-build \
+            libfontconfig-dev libfreetype-dev libexpat1-dev libpng-dev libjpeg-dev libwebp-dev xvfb xdotool
+
+      - name: Cache native graphics archives
+        id: graphics
+        uses: actions/cache@v6.1.0
+        with:
+          path: artifacts/native/${{ matrix.rid }}
+          key: graphics-${{ matrix.runner }}-${{ matrix.rid }}-${{ hashFiles('.github/scripts/build-native.py') }}
+
+      - name: Build native graphics archives
+        if: "!matrix.alpine && steps.graphics.outputs.cache-hit != 'true'"
+        run: python3 .github/scripts/build-native.py $env:RID
+
+      - name: Build native graphics archives for musl
+        if: matrix.alpine && steps.graphics.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
+            mcr.microsoft.com/dotnet/sdk:11.0-alpine-aot sh -ec '
+              apk add --no-cache git python3 gn ninja build-base clang fontconfig-dev freetype-dev \
+                expat-dev libpng-dev libjpeg-turbo-dev libjpeg-turbo-static libwebp-dev libwebp-static
+              python3 .github/scripts/build-native.py "$1"
+            ' sh "$RID"
 
       - name: Publish NativeAOT
         if: ${{ !matrix.alpine }}
         env:
-          AvaloniaUILicenseKey: ${{ secrets.AVALONIA_UI_LICENSE_KEY }}
+          AvaloniaUILicenseKey: ${{ startsWith(github.ref, 'refs/tags/') && secrets.AVALONIA_UI_LICENSE_KEY || '' }}
         run: |
           dotnet publish SatoriInsight/SatoriInsight.csproj -c Release -r $env:RID `
-            --self-contained true -p:PublishAot=true -p:DebugType=None -p:DebugSymbols=false `
+            --self-contained true -p:PublishAot=true -p:StaticAvalonia=true -p:DebugType=None -p:DebugSymbols=false `
             -o "artifacts/publish/$env:RID"
           if ($LASTEXITCODE -ne 0)
           {
@@ -133,7 +158,7 @@ jobs:
         if: matrix.alpine
         shell: bash
         env:
-          AvaloniaUILicenseKey: ${{ secrets.AVALONIA_UI_LICENSE_KEY }}
+          AvaloniaUILicenseKey: ${{ startsWith(github.ref, 'refs/tags/') && secrets.AVALONIA_UI_LICENSE_KEY || '' }}
         run: |
           mkdir -p "artifacts/publish/$RID" artifacts/packages
           docker run --rm \
@@ -145,16 +170,35 @@ jobs:
             --workdir /workspace \
             mcr.microsoft.com/dotnet/sdk:11.0-alpine-aot \
             sh -ec '
-              apk add --no-cache icu-libs
+              apk add --no-cache icu-libs fontconfig-dev freetype-dev expat-dev libpng-dev \
+                libjpeg-turbo-static libwebp-static
               dotnet publish SatoriInsight/SatoriInsight.csproj -c Release -r "$1" \
-                --self-contained true -p:PublishAot=true -p:DebugType=None -p:DebugSymbols=false \
+                --self-contained true -p:PublishAot=true -p:StaticAvalonia=true -p:DebugType=None -p:DebugSymbols=false \
                 -o "artifacts/publish/$1"
             ' sh "$RID"
 
+      - name: Verify static graphics and measure executable
+        run: python3 .github/scripts/check-native.py $env:RID
+
+      - name: Smoke test the published desktop
+        if: runner.os == 'Linux' && !matrix.alpine
+        shell: bash
+        run: |
+          xvfb-run -a bash -ec '
+            "artifacts/publish/$RID/SatoriInsight" &
+            app=$!
+            trap "kill $app" EXIT
+            timeout 30s xdotool search --sync --onlyvisible --name "^Satori Insight$"
+            sleep 2
+            kill -0 "$app"
+          '
+
       - name: Package application
+        if: startsWith(github.ref, 'refs/tags/')
         run: ./.github/scripts/Pack-Native.ps1 -RuntimeIdentifier $env:RID
 
       - name: Upload application
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v7.0.2
         with:
           name: SatoriInsight-${{ matrix.rid }}
