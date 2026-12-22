@@ -105,7 +105,6 @@ jobs:
           }
 
       - name: Install .NET SDK
-        if: ${{ !matrix.alpine }}
         uses: actions/setup-dotnet@v6.0.0
         with:
           global-json-file: global.json
@@ -124,11 +123,11 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: artifacts/native/${{ matrix.rid }}
-          key: graphics-${{ matrix.runner }}-${{ matrix.rid }}-${{ hashFiles('.github/scripts/build-native.py') }}
+          key: graphics-${{ matrix.runner }}-${{ matrix.rid }}-${{ hashFiles('.github/scripts/Build-Native.cs') }}
 
       - name: Build native graphics archives
         if: "!matrix.alpine && steps.graphics.outputs.cache-hit != 'true'"
-        run: python3 .github/scripts/build-native.py $env:RID
+        run: dotnet run --file .github/scripts/Build-Native.cs -- $env:RID
 
       - name: Build native graphics archives for musl
         if: matrix.alpine && steps.graphics.outputs.cache-hit != 'true'
@@ -136,9 +135,9 @@ jobs:
         run: |
           docker run --rm --volume "$GITHUB_WORKSPACE:/workspace" --workdir /workspace \
             mcr.microsoft.com/dotnet/sdk:11.0-alpine-aot sh -ec '
-              apk add --no-cache git python3 gn ninja build-base clang fontconfig-dev freetype-dev \
+              apk add --no-cache git gn ninja build-base clang fontconfig-dev freetype-dev \
                 expat-dev libpng-dev libjpeg-turbo-dev libjpeg-turbo-static libwebp-dev libwebp-static
-              python3 .github/scripts/build-native.py "$1"
+              dotnet run --file .github/scripts/Build-Native.cs -- "$1"
             ' sh "$RID"
 
       - name: Publish NativeAOT
@@ -178,7 +177,7 @@ jobs:
             ' sh "$RID"
 
       - name: Verify static graphics and measure executable
-        run: python3 .github/scripts/check-native.py $env:RID
+        run: dotnet run --file .github/scripts/Check-Native.cs -- $env:RID
 
       - name: Smoke test the published desktop
         if: runner.os == 'Linux' && !matrix.alpine
